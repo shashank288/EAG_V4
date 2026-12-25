@@ -92,21 +92,23 @@ See [`llm_logs/`](llm_logs/) for copy-pasted conversation logs showing tool call
 - "Review teammate's code" — due in 7 days, complexity 2, importance 3
 - "Update documentation" — no deadline, complexity 2, importance 2
 
-**Agent output:**
+**Agent output** (scores come from `calculate_priority_score`; the reasoning wording varies between runs):
 ```
 ## Priority Ranking
 
-**Rank 1 — Write project report** 🔴 CRITICAL (score: 87/100)
-Reasoning: Deadline in 2 days with high importance makes this the most urgent task.
+**Rank 1 — Write project report** 🟠 HIGH (score: 68/100)
+Reasoning: Due in 2 days with maximum importance; it outranks everything else despite its complexity.
 
-**Rank 2 — Review teammate's code** 🟡 MEDIUM (score: 52/100)
+**Rank 2 — Review teammate's code** 🟡 MEDIUM (score: 43/100)
 Reasoning: 7-day deadline with moderate importance; important but not yet urgent.
 
-**Rank 3 — Update documentation** 🟢 LOW (score: 23/100)
+**Rank 3 — Update documentation** 🟢 LOW (score: 15/100)
 Reasoning: No deadline and low importance; can be deferred.
 
-**Summary:** Start immediately on the project report — it's due in 2 days and is critical.
+**Summary:** Start on the project report now — it's due in 2 days and is the highest-priority task.
 ```
+
+Score breakdown, e.g. for the project report: urgency 82 × 0.45 = 37, importance (5/5) × 100 × 0.40 = 40, complexity penalty −(4−1) × 3 = −9 → **68**.
 
 ---
 

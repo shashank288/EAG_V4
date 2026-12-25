@@ -129,8 +129,12 @@ document.getElementById("run-agent").addEventListener("click", async () => {
 
   try {
     const agent = new TaskPrioritizerAgent(apiKey);
-    await agent.run(validTasks, onStep);
-    resultSec.classList.remove("hidden");
+    const outcome = await agent.run(validTasks, onStep);
+    if (outcome.success) {
+      resultSec.classList.remove("hidden");
+    } else {
+      appendStep({ type: "error", text: outcome.result });
+    }
   } catch (err) {
     appendStep({ type: "error", text: `Fatal error: ${err.message}` });
   } finally {
@@ -148,7 +152,7 @@ function onStep(step) {
   const log = document.getElementById("reasoning-log");
 
   if (step.type === "complete") {
-    document.getElementById("final-result").textContent = step.text;
+    document.getElementById("final-result").innerHTML = renderMarkdown(step.text);
     // Also show a small "Done" marker in the log
     appendStep({ type: "info-done", text: "Agent finished — see result below." });
     log.scrollTop = log.scrollHeight;
@@ -211,6 +215,14 @@ function labelFor(type, step) {
     case "info-done":    return "🎉 Done";
     default:             return "ℹ️ Info";
   }
+}
+
+// Minimal markdown for the final answer: "## headings" and **bold**.
+// The text is HTML-escaped first, so only these tags can reach the page.
+function renderMarkdown(text) {
+  return escHtml(text)
+    .replace(/^#{1,6}[ \t]+(.+)$/gm, '<span class="md-heading">$1</span>')
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 }
 
 function escHtml(s) {

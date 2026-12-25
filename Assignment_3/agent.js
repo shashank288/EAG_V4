@@ -112,11 +112,15 @@ Reasoning: <1–2 sentences>
 
         this.messages.push({ role: "user", content: toolResults });
       } else {
-        break;
+        // Any other stop_reason (e.g. max_tokens) ends the run without a final answer
+        const reason = response.stop_reason === "max_tokens"
+          ? "Claude's reply hit the max_tokens limit before it finished."
+          : `Claude stopped unexpectedly (stop_reason: ${response.stop_reason}).`;
+        return { success: false, result: reason, steps: this.stepLog };
       }
     }
 
-    return { success: false, result: "Max iterations reached.", steps: this.stepLog };
+    return { success: false, result: "Reached the 15-turn limit without a final answer.", steps: this.stepLog };
   }
 
   async _callClaude(systemPrompt) {
