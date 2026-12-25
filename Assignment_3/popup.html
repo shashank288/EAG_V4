@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Task Prioritizer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header>
+      <h1>🧠 AI Task Prioritizer</h1>
+      <p class="subtitle">Agentic AI · Multi-step reasoning · Tool use</p>
+    </header>
+
+    <!-- API Key -->
+    <div class="card" id="api-section">
+      <div class="card-header">
+        <span>🔑 API Configuration</span>
+        <button class="btn-icon" id="toggle-api" aria-label="Toggle API section">▼</button>
+      </div>
+      <div id="api-content">
+        <input type="password" id="api-key" placeholder="Enter Anthropic API key…" autocomplete="off" />
+        <button id="save-key" class="btn btn-secondary">Save</button>
+        <span id="key-status" class="status-text"></span>
+      </div>
+    </div>
+
+    <!-- Tasks -->
+    <div class="card">
+      <div class="card-header">📋 Tasks</div>
+      <div id="tasks-list"></div>
+      <button id="add-task" class="btn btn-secondary add-task-btn">+ Add Task</button>
+    </div>
+
+    <!-- Run button -->
+    <button id="run-agent" class="btn btn-primary" disabled>⚡ Prioritize Tasks</button>
+
+    <!-- Reasoning chain (hidden until run) -->
+    <div class="card hidden" id="reasoning-section">
+      <div class="card-header">🔍 Agent Reasoning Chain</div>
+      <div id="reasoning-log"></div>
+    </div>
+
+    <!-- Final result (hidden until done) -->
+    <div class="card hidden" id="result-section">
+      <div class="card-header">✅ Prioritized Task List</div>
+      <div id="final-result"></div>
+    </div>
+
+  </div><!-- .container -->
+
+  <!-- Task row template -->
+  <template id="task-template">
+    <div class="task-item">
+      <div class="task-header">
+        <input type="text" class="task-name" placeholder="Task name…" />
+        <button class="btn-remove" title="Remove task">✕</button>
+      </div>
+      <div class="task-fields">
+        <div class="field-group">
+          <label>Deadline</label>
+          <input type="date" class="task-deadline" />
+        </div>
+        <div class="field-group">
+          <label>Complexity <span class="slider-val complexity-val">3</span>/5</label>
+          <input type="range" class="task-complexity" min="1" max="5" value="3" />
+        </div>
+        <div class="field-group">
+          <label>Importance <span class="slider-val importance-val">3</span>/5</label>
+          <input type="range" class="task-importance" min="1" max="5" value="3" />
+        </div>
+        <div class="field-group">
+          <label>Notes <span class="opt">(optional)</span></label>
+          <input type="text" class="task-notes" placeholder="Brief context…" />
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <script src="tools.js"></script>
+  <script src="agent.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
