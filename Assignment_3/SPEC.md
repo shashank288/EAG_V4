@@ -12,11 +12,11 @@ Help users determine what to work on next by converting a list of tasks (with de
 |---|---|
 | Chrome Plugin (or App) | Chrome Extension, Manifest V3 |
 | Handle something LLM can't do alone | Real current datetime, deterministic priority math, live Wikipedia lookups |
-| Call LLM multiple times in a loop | `agent.js` loops until `stop_reason === "end_turn"`, sending full history each turn |
+| Call LLM multiple times in a loop | `agent.js` loops until the model replies without tool calls (`finish_reason: "stop"`), sending full history each turn |
 | Each query carries all past interactions | `messages[]` accumulates every assistant turn + tool result before each API call |
 | Show the agent's reasoning chain | Every tool call and result rendered in the popup UI in real-time |
 | At least 3 custom tool functions | `get_current_datetime`, `calculate_priority_score`, `research_task_context` |
-| Clear name, described schema, helpful error message | Each tool has a `description`, typed `input_schema`, and throws descriptive errors |
+| Clear name, described schema, helpful error message | Each tool has a `description`, typed JSON-schema `parameters`, and throws descriptive errors |
 
 ---
 
@@ -26,18 +26,19 @@ Help users determine what to work on next by converting a list of tasks (with de
 - User can add one or more tasks
 - Each task has: **name** (required), **deadline** (date picker, optional), **complexity** (slider 1–5), **importance** (slider 1–5), **notes** (text, optional)
 - Tasks can be removed individually
-- The "Prioritize" button is disabled until at least one named task exists and an API key is saved
+- The "Prioritize" button is disabled until at least one named task exists and the Azure OpenAI settings are saved
 
-### FR-2: API Key Management
-- User enters their Anthropic API key once; it is persisted in `chrome.storage.local`
+### FR-2: Azure OpenAI Settings
+- User enters the Azure OpenAI **endpoint**, **deployment name** and **API key** once; they are persisted in `chrome.storage.local`
+- The endpoint must be an `https://` URL; any path pasted after the host is ignored
 - Key is masked in the input field after saving
 - Collapsible section to keep the UI clean on repeat use
 
 ### FR-3: Agentic Execution
-- On "Prioritize Tasks", a `TaskPrioritizerAgent` is instantiated with the saved API key
-- The agent runs a multi-turn loop, calling Claude claude-opus-4-8 via `https://api.anthropic.com/v1/messages`
-- Full conversation history (`messages[]`) is sent on every turn
-- Loop terminates when Claude returns `stop_reason: "end_turn"` or after 15 iterations (safety cap)
+- On "Prioritize Tasks", a `TaskPrioritizerAgent` is instantiated with the saved Azure OpenAI settings
+- The agent runs a multi-turn loop, calling the user's deployment through the Azure OpenAI v1 Chat Completions API (`{endpoint}/openai/v1/chat/completions`, `api-key` header, no `api-version`)
+- Full conversation history (`messages[]`, starting with the system prompt) is sent on every turn
+- Loop terminates when the model replies without tool calls (`finish_reason: "stop"`), on any other finish reason such as `length` or `content_filter` (reported as an error), or after 15 iterations (safety cap)
 
 ### FR-4: Tool Execution
 - **`get_current_datetime`**: called every run as the first tool; returns real ISO datetime
@@ -62,7 +63,7 @@ Help users determine what to work on next by converting a list of tasks (with de
 |---|---|
 | Correctness | Priority scores must be deterministic — same inputs always produce the same output |
 | Latency | UI remains responsive during API calls; no blocking on the main thread |
-| Privacy | API key stored only in `chrome.storage.local`; never logged or transmitted beyond Anthropic |
+| Privacy | API key stored only in `chrome.storage.local`; never logged, and sent only to the user's Azure OpenAI endpoint |
 | Resilience | Tool errors are caught and returned as `{error: message}` so the agent can recover gracefully |
 | Simplicity | No build step, no bundler, no backend — load unpacked and it works |
 

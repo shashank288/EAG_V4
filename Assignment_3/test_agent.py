@@ -3,24 +3,27 @@ Test script for Assignment_3: AI Task Prioritizer Agent
 Runs the same agentic loop as the Chrome extension, but in Python.
 Captures the full LLM conversation log to stdout and to a file.
 
-Usage:
-  set ANTHROPIC_API_KEY=sk-ant-...
+Usage (PowerShell):
+  $env:AZURE_OPENAI_ENDPOINT   = "https://your-resource.openai.azure.com"
+  $env:AZURE_OPENAI_DEPLOYMENT = "your-deployment-name"
+  $env:AZURE_OPENAI_API_KEY    = "your-key"
   python test_agent.py
 """
 
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 import urllib.error
 from datetime import datetime, date
 
 # ── Config ────────────────────────────────────────────────────
-API_KEY   = os.environ.get("ANTHROPIC_API_KEY", "")
-API_URL   = "https://api.anthropic.com/v1/messages"
-MODEL     = "claude-opus-4-8"
-MAX_TURNS = 15
-LOG_PATH  = "llm_logs/example_run.md"
+ENDPOINT   = os.environ.get("AZURE_OPENAI_ENDPOINT", "")
+DEPLOYMENT = os.environ.get("AZURE_OPENAI_DEPLOYMENT", "")
+API_KEY    = os.environ.get("AZURE_OPENAI_API_KEY", "")
+MAX_TURNS  = 15
+LOG_PATH   = "llm_logs/example_run.md"
 
 SAMPLE_TASKS = [
     {
@@ -53,47 +56,56 @@ SAMPLE_TASKS = [
     }
 ]
 
-# ── Tool definitions (mirrors tools.js) ──────────────────────
+# ── Tool definitions (mirrors tools.js; Chat Completions "function" format) ──
 TOOL_DEFINITIONS = [
     {
-        "name": "get_current_datetime",
-        "description": (
-            "Get the current date and time. Always call this FIRST to know today's date "
-            "before calculating deadline gaps. The LLM cannot know the real current date "
-            "without this tool."
-        ),
-        "input_schema": {"type": "object", "properties": {}, "required": []}
-    },
-    {
-        "name": "calculate_priority_score",
-        "description": (
-            "Calculate a deterministic priority score (0–100) for a task using a weighted "
-            "formula based on urgency (deadline proximity), importance, and complexity. "
-            "Call this for EVERY task — do not guess scores."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "task_name":     {"type": "string", "description": "Name of the task"},
-                "deadline_days": {"type": "number", "description": "Days remaining (negative = overdue, 999 = no deadline)"},
-                "complexity":    {"type": "number", "description": "1 (trivial) to 5 (extremely hard)"},
-                "importance":    {"type": "number", "description": "1 (low) to 5 (critical)"}
-            },
-            "required": ["task_name", "deadline_days", "complexity", "importance"]
+        "type": "function",
+        "function": {
+            "name": "get_current_datetime",
+            "description": (
+                "Get the current date and time. Always call this FIRST to know today's date "
+                "before calculating deadline gaps. The LLM cannot know the real current date "
+                "without this tool."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": []}
         }
     },
     {
-        "name": "research_task_context",
-        "description": (
-            "Fetch real-world context, typical time estimates, and productivity tips for a "
-            "task type. Use for 1–2 of the most complex or ambiguous tasks."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "task_description": {"type": "string", "description": "e.g. 'write technical report'"}
-            },
-            "required": ["task_description"]
+        "type": "function",
+        "function": {
+            "name": "calculate_priority_score",
+            "description": (
+                "Calculate a deterministic priority score (0–100) for a task using a weighted "
+                "formula based on urgency (deadline proximity), importance, and complexity. "
+                "Call this for EVERY task — do not guess scores."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_name":     {"type": "string", "description": "Name of the task"},
+                    "deadline_days": {"type": "number", "description": "Days remaining (negative = overdue, 999 = no deadline)"},
+                    "complexity":    {"type": "number", "description": "1 (trivial) to 5 (extremely hard)"},
+                    "importance":    {"type": "number", "description": "1 (low) to 5 (critical)"}
+                },
+                "required": ["task_name", "deadline_days", "complexity", "importance"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "research_task_context",
+            "description": (
+                "Fetch real-world context, typical time estimates, and productivity tips for a "
+                "task type. Use for 1–2 of the most complex or ambiguous tasks."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_description": {"type": "string", "description": "e.g. 'write technical report'"}
+                },
+                "required": ["task_description"]
+            }
         }
     }
 ]
@@ -239,28 +251,40 @@ def execute_tool(name, inp):
     else:
         raise ValueError(f'Unknown tool: "{name}". Available: get_current_datetime, calculate_priority_score, research_task_context')
 
-# ── Claude API call ───────────────────────────────────────────
+# ── Azure OpenAI API call ─────────────────────────────────────
 
-def call_claude(messages, system_prompt):
+def azure_base_url(endpoint):
+    """Keep only https://<host>, whatever form of the endpoint was pasted."""
+    parts = urllib.parse.urlsplit(endpoint.strip())
+    return f"{parts.scheme}://{parts.netloc}"
+
+def call_llm(messages):
+    """Azure OpenAI v1 API: no api-version needed; "model" is the deployment name."""
+    url = f"{azure_base_url(ENDPOINT)}/openai/v1/chat/completions"
     payload = json.dumps({
-        "model": MODEL,
-        "max_tokens": 4096,
-        "system": system_prompt,
-        "tools": TOOL_DEFINITIONS,
-        "messages": messages
+        "model": DEPLOYMENT,
+        "messages": messages,
+        "tools": TOOL_DEFINITIONS
     }).encode("utf-8")
 
     req = urllib.request.Request(
-        API_URL,
+        url,
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "x-api-key": API_KEY,
-            "anthropic-version": "2023-06-01"
+            "api-key": API_KEY
         }
     )
-    with urllib.request.urlopen(req) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        try:
+            message = json.loads(body)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            message = body[:500]
+        raise RuntimeError(f"HTTP {e.code} from Azure OpenAI: {message}") from None
 
 # ── Agentic loop ──────────────────────────────────────────────
 
@@ -299,7 +323,10 @@ Reasoning: <1–2 sentences>
         f"{task_text}\n\nReturn a full priority ranking with reasoning."
     )
 
-    messages  = [{"role": "user", "content": user_msg}]
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_msg},
+    ]
     log_steps = []
 
     print(f"\n{'='*60}")
@@ -309,63 +336,71 @@ Reasoning: <1–2 sentences>
 
     for turn in range(MAX_TURNS):
         print(f"\n{'─'*60}")
-        print(f"🧠 CLAUDE — Turn {turn + 1}")
+        print(f"🧠 LLM ({DEPLOYMENT}) — Turn {turn + 1}")
         print('─'*60)
 
-        response = call_claude(messages, system_prompt)
+        response = call_llm(messages)
+        choice = response["choices"][0]
+        message = choice.get("message") or {}
+        finish_reason = choice.get("finish_reason")
+        text = (message.get("content") or "").strip()
+        tool_calls = message.get("tool_calls") or []
 
-        text_parts = " ".join(
-            b["text"] for b in response["content"] if b["type"] == "text"
-        ).strip()
-        if text_parts:
-            print(f"[Text] {text_parts[:800]}{'...' if len(text_parts) > 800 else ''}")
+        if text:
+            print(f"[Text] {text[:800]}{'...' if len(text) > 800 else ''}")
 
         log_steps.append({
             "turn": turn + 1,
             "type": "llm_response",
-            "stop_reason": response["stop_reason"],
-            "text": text_parts,
+            "finish_reason": finish_reason,
+            "text": text,
             "tool_calls": []
         })
 
-        if response["stop_reason"] == "end_turn":
-            print("\n✅ Agent finished.")
-            return text_parts, log_steps
+        if tool_calls:
+            # The assistant turn goes back into the history with its tool calls,
+            # followed by one "tool" message per call.
+            messages.append({"role": "assistant", "content": message.get("content"), "tool_calls": tool_calls})
 
-        if response["stop_reason"] == "tool_use":
-            messages.append({"role": "assistant", "content": response["content"]})
-            tool_results = []
+            for tc in tool_calls:
+                name = tc["function"]["name"]
+                raw_args = tc["function"].get("arguments") or "{}"
+                try:
+                    args = json.loads(raw_args)
+                except json.JSONDecodeError:
+                    args = raw_args
 
-            for block in response["content"]:
-                if block["type"] != "tool_use":
-                    continue
-
-                print(f"\n🔧 Tool Call: {block['name']}")
-                print(f"   Input: {json.dumps(block['input'], indent=2)}")
+                print(f"\n🔧 Tool Call: {name}")
+                print(f"   Input: {json.dumps(args, indent=2)}")
 
                 try:
-                    result = execute_tool(block["name"], block["input"])
+                    if not isinstance(args, dict):
+                        raise ValueError(f"Tool arguments must be a JSON object, got: {str(raw_args)[:200]}")
+                    result = execute_tool(name, args)
                     print(f"✅ Result: {json.dumps(result, indent=2)}")
                 except Exception as e:
                     result = {"error": str(e)}
                     print(f"❌ Error: {e}")
 
                 log_steps[-1]["tool_calls"].append({
-                    "tool": block["name"],
-                    "input": block["input"],
+                    "tool": name,
+                    "input": args,
                     "result": result
                 })
-                tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": block["id"],
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc["id"],
                     "content": json.dumps(result)
                 })
+            continue
 
-            messages.append({"role": "user", "content": tool_results})
-        else:
-            # Any other stop_reason (e.g. max_tokens) ends the run without a final answer
-            print(f"\n❌ Stopped early (stop_reason: {response['stop_reason']}).")
-            return f"Stopped early (stop_reason: {response['stop_reason']}).", log_steps
+        if finish_reason == "stop":
+            print("\n✅ Agent finished.")
+            return text, log_steps
+
+        # Any other finish_reason (e.g. length, content_filter) ends the run without a final answer
+        print(f"\n❌ Stopped early (finish_reason: {finish_reason}).")
+        return f"Stopped early (finish_reason: {finish_reason}).", log_steps
 
     return f"Reached the {MAX_TURNS}-turn limit without a final answer.", log_steps
 
@@ -374,7 +409,8 @@ Reasoning: <1–2 sentences>
 def format_log_md(tasks, final_result, steps):
     today = date.today().strftime("%Y-%m-%d")
     lines = [
-        f"# LLM Log — Example Run ({today})\n",
+        f"# LLM Log — Example Run ({today})\n\n",
+        f"**Model:** Azure OpenAI deployment `{DEPLOYMENT}`\n\n",
         "## Input Tasks\n",
     ]
     for i, t in enumerate(tasks, 1):
@@ -388,7 +424,7 @@ def format_log_md(tasks, final_result, steps):
     lines.append("---\n\n## Agent Reasoning Chain\n")
 
     for step in steps:
-        lines.append(f"### Turn {step['turn']} — Claude ({step['stop_reason']})\n")
+        lines.append(f"### Turn {step['turn']} — LLM (finish_reason: {step['finish_reason']})\n")
         if step["text"]:
             lines.append(f"**LLM Response:**\n```\n{step['text']}\n```\n")
         for tc in step["tool_calls"]:
@@ -411,17 +447,28 @@ def format_log_md(tasks, final_result, steps):
 # ── Main ──────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    if not API_KEY:
-        print("ERROR: ANTHROPIC_API_KEY environment variable is not set.")
-        print("Usage: set ANTHROPIC_API_KEY=sk-ant-... && python test_agent.py")
+    # Emoji in the output would crash a redirected Windows console (cp1252)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+    missing = [name for name, value in [
+        ("AZURE_OPENAI_ENDPOINT", ENDPOINT),
+        ("AZURE_OPENAI_DEPLOYMENT", DEPLOYMENT),
+        ("AZURE_OPENAI_API_KEY", API_KEY),
+    ] if not value]
+    if missing:
+        print("ERROR: missing environment variable(s): " + ", ".join(missing))
+        print("PowerShell example:")
+        print('  $env:AZURE_OPENAI_ENDPOINT   = "https://your-resource.openai.azure.com"')
+        print('  $env:AZURE_OPENAI_DEPLOYMENT = "your-deployment-name"')
+        print('  $env:AZURE_OPENAI_API_KEY    = "your-key"')
         sys.exit(1)
 
-    print(f"Running agent with {len(SAMPLE_TASKS)} sample tasks using model {MODEL}...")
+    print(f"Running agent with {len(SAMPLE_TASKS)} sample tasks using Azure OpenAI deployment {DEPLOYMENT}...")
 
     final_result, steps = run_agent(SAMPLE_TASKS)
 
-    # Write log file
-    os.makedirs("llm_logs", exist_ok=True)
+    # Write the log next to this script, whatever the current directory is
     log_md = format_log_md(SAMPLE_TASKS, final_result, steps)
     log_path = os.path.join(os.path.dirname(__file__), LOG_PATH)
     os.makedirs(os.path.dirname(log_path), exist_ok=True)

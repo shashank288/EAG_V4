@@ -7,7 +7,9 @@
     "storage"
   ],
   "host_permissions": [
-    "https://api.anthropic.com/*",
+    "https://*.openai.azure.com/*",
+    "https://*.services.ai.azure.com/*",
+    "https://*.cognitiveservices.azure.com/*",
     "https://en.wikipedia.org/*"
   ],
   "action": {

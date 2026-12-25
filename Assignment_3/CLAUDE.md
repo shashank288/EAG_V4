@@ -2,12 +2,12 @@
 
 ## Project Overview
 
-This is a Chrome Extension (Manifest V3) that implements an **agentic AI loop** using the Anthropic Claude API. The user enters tasks with deadlines, complexity, and importance ratings. The agent calls Claude multiple times in a loop — carrying the full conversation history each turn — to produce a prioritized ranked list with visible reasoning.
+This is a Chrome Extension (Manifest V3) that implements an **agentic AI loop** using Azure OpenAI (Chat Completions with tool calling). The user enters tasks with deadlines, complexity, and importance ratings. The agent calls the model multiple times in a loop — carrying the full conversation history each turn — to produce a prioritized ranked list with visible reasoning.
 
 ## Architecture
 
 ```
-popup.html  →  popup.js  →  agent.js  →  Anthropic API
+popup.html  →  popup.js  →  agent.js  →  Azure OpenAI API
                                 ↓
                            tools.js (executeTool dispatcher)
                                 ↓
@@ -16,7 +16,7 @@ popup.html  →  popup.js  →  agent.js  →  Anthropic API
                     research_task_context()  →  Wikipedia API
 ```
 
-**No backend.** All API calls are made directly from the extension popup using `fetch`. The Anthropic API key is stored in `chrome.storage.local`.
+**No backend.** All API calls are made directly from the extension popup using `fetch`. The Azure OpenAI endpoint, deployment name and API key are stored in `chrome.storage.local`.
 
 ## File Responsibilities
 
@@ -28,6 +28,7 @@ popup.html  →  popup.js  →  agent.js  →  Anthropic API
 | `popup.html` | Extension UI — task form, reasoning log, result panel |
 | `popup.js` | UI state, task CRUD, calls `agent.run()`, renders each step in real-time |
 | `styles.css` | Dark-theme styles |
+| `test_agent.py` | Python copy of the agent loop and tools; writes `llm_logs/example_run.md`. Keep its tool schemas and scoring formula in sync with `tools.js` |
 
 ## Tools
 
@@ -49,21 +50,23 @@ popup.html  →  popup.js  →  agent.js  →  Anthropic API
 ## Agentic Loop (`agent.js`)
 
 ```
+messages = [system prompt, user message]
 while (turns < 15):
-    response = callClaude(systemPrompt, messages)
-    if stop_reason == "end_turn":  → surface final text, done
-    if stop_reason == "tool_use":
-        for each tool_use in response:
-            result = executeTool(name, input)
-        messages.push(assistant_message)
-        messages.push(tool_results)
+    response = callLLM(messages)
+    if the reply has tool_calls:
+        messages.push(assistant_message)          // with its tool_calls
+        for each tool_call:
+            result = executeTool(name, JSON.parse(arguments))
+            messages.push({role: "tool", tool_call_id, content: result})
+    else if finish_reason == "stop":  → surface final text, done
+    else:                             → report finish_reason as an error, stop
 ```
 
-`messages[]` grows with every turn — Claude always receives the full history.
+`messages[]` grows with every turn — the model always receives the full history.
 
 ## Adding a New Tool
 
-1. Add a schema object to `TOOL_DEFINITIONS` array in `tools.js`
+1. Add a `{type: "function", function: {name, description, parameters}}` object to the `TOOL_DEFINITIONS` array in `tools.js` (and to `test_agent.py`)
 2. Implement the function in `tools.js`
 3. Add a `case` to the `executeTool` switch statement
 4. Update the system prompt in `agent.js` to describe when to use the new tool
@@ -72,12 +75,13 @@ while (turns < 15):
 
 1. `chrome://extensions/` → enable **Developer mode**
 2. **Load unpacked** → select this `Assignment_3/` folder
-3. Click the extension icon → paste your Anthropic API key → Save
+3. Click the extension icon → enter your Azure OpenAI endpoint, deployment name and API key → Save
 4. Add tasks → click **⚡ Prioritize Tasks**
 
 ## Key Constraints
 
 - **MV3 service worker**: no `background.js` needed; all logic runs in the popup context
-- **CORS**: Anthropic API requires the `anthropic-dangerous-direct-browser-access: true` header when called from a browser
-- **Model**: uses `claude-opus-4-8` — change in `agent.js → _callClaude()` to swap models
+- **Hosts**: the popup calls Azure directly, so `host_permissions` in `manifest.json` must cover the endpoint's host (`*.openai.azure.com`, `*.services.ai.azure.com`, `*.cognitiveservices.azure.com`)
+- **API**: Azure OpenAI v1 API (`{endpoint}/openai/v1/chat/completions`, `api-key` header). No `api-version` is needed; `model` is the deployment name
+- **Model**: whichever deployment the user enters; it must support tool calling. `max_tokens` and `temperature` are deliberately not sent, because some reasoning models reject them
 - **Max turns**: hard-capped at 15 iterations in the agent loop to prevent runaway calls

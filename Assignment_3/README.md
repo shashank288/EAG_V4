@@ -1,7 +1,7 @@
 # Assignment 3 — AI Task Prioritizer (Agentic Chrome Plugin)
 
 A Chrome extension that uses an **agentic AI loop** to intelligently rank your tasks by priority.  
-Claude is called multiple times in a loop — each turn carrying the full conversation history — and uses three custom tools to reason about deadlines, scores, and task context.
+An LLM (your Azure OpenAI deployment) is called multiple times in a loop — each turn carrying the full conversation history — and uses three custom tools to reason about deadlines, scores, and task context.
 
 ---
 
@@ -17,13 +17,13 @@ Add tasks → click **⚡ Prioritize Tasks** → watch the reasoning chain appea
 User Input
   │
   ▼
-Turn 1 → Claude decides to call get_current_datetime
+Turn 1 → LLM decides to call get_current_datetime
   │               ↓ result fed back
-Turn 2 → Claude calls calculate_priority_score (once per task)
+Turn 2 → LLM calls calculate_priority_score (once per task)
   │               ↓ results fed back
-Turn 3 → Claude calls research_task_context (1–2 complex tasks)
+Turn 3 → LLM calls research_task_context (1–2 complex tasks)
   │               ↓ result fed back
-Turn 4 → Claude produces final ranked list
+Turn 4 → LLM produces final ranked list
 ```
 
 Every turn sends **all** prior messages (queries, tool calls, tool results) so the model retains full context.
@@ -71,7 +71,19 @@ Returns: Wikipedia snippet (if found), typical duration estimate, productivity t
 
 ## LLM Logs
 
-See [`llm_logs/`](llm_logs/) for copy-pasted conversation logs showing tool calls and results for example runs.
+See [`llm_logs/`](llm_logs/) for conversation logs showing every tool call and result for example runs.
+
+To regenerate them, run the same agent loop from Python with four sample tasks (PowerShell):
+
+```powershell
+cd Assignment_3
+$env:AZURE_OPENAI_ENDPOINT   = "https://your-resource.openai.azure.com"
+$env:AZURE_OPENAI_DEPLOYMENT = "your-deployment-name"
+$env:AZURE_OPENAI_API_KEY    = "your-key"
+python test_agent.py
+```
+
+This writes `llm_logs/example_run.md`.
 
 ---
 
@@ -81,7 +93,9 @@ See [`llm_logs/`](llm_logs/) for copy-pasted conversation logs showing tool call
 2. Open Chrome → `chrome://extensions/`
 3. Enable **Developer mode** (top-right toggle)
 4. Click **Load unpacked** → select the `Assignment_3/` folder
-5. Click the extension icon → enter your **Anthropic API key** → Save
+5. Click the extension icon → enter your Azure OpenAI **endpoint** (e.g. `https://your-resource.openai.azure.com`), **deployment name** and **API key** → Save
+
+You need an Azure OpenAI resource with a deployed chat model that supports tool calling (for example GPT-4.1 or GPT-4o). The extension uses the Azure OpenAI v1 API, so no `api-version` is needed.
 
 ---
 
@@ -120,7 +134,11 @@ Assignment_3/
 ├── popup.html      — Extension UI
 ├── styles.css      — Dark-theme styles
 ├── popup.js        — UI logic, task management, step rendering
-├── agent.js        — Agentic loop (multi-turn Claude calls)
+├── agent.js        — Agentic loop (multi-turn Azure OpenAI calls)
 ├── tools.js        — Tool definitions + implementations
+├── test_agent.py   — Same agent loop in Python; writes llm_logs/example_run.md
+├── llm_logs/       — Conversation logs from example runs
+├── SPEC.md         — Specification
+├── CLAUDE.md       — Project notes for AI coding assistants
 └── README.md       — This file
 ```

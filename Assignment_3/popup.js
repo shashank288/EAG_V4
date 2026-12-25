@@ -4,18 +4,32 @@
 
 let tasks = [];
 let taskCounter = 0;
-let apiKey = "";
+let azureConfig = { endpoint: "", deployment: "", apiKey: "" };
+
+const KEY_MASK = "•".repeat(24);
 
 // ============================================================
 // INIT
 // ============================================================
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const saved = await chrome.storage.local.get("anthropic_api_key");
-  if (saved.anthropic_api_key) {
-    apiKey = saved.anthropic_api_key;
-    document.getElementById("api-key").value = "•".repeat(24);
-    document.getElementById("key-status").textContent = "✓ Key loaded";
+  // Drop the key saved by the earlier Anthropic version of this extension
+  await chrome.storage.local.remove("anthropic_api_key");
+
+  const saved = await chrome.storage.local.get(["azure_endpoint", "azure_deployment", "azure_api_key"]);
+  azureConfig = {
+    endpoint:   saved.azure_endpoint   || "",
+    deployment: saved.azure_deployment || "",
+    apiKey:     saved.azure_api_key    || ""
+  };
+
+  document.getElementById("azure-endpoint").value   = azureConfig.endpoint;
+  document.getElementById("azure-deployment").value = azureConfig.deployment;
+  if (azureConfig.apiKey) {
+    document.getElementById("api-key").value = KEY_MASK;
+  }
+  if (isConfigured()) {
+    document.getElementById("key-status").textContent = "✓ Settings loaded";
   }
 
   // Start with one blank task
@@ -24,18 +38,48 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 // ============================================================
-// API KEY
+// AZURE OPENAI SETTINGS
 // ============================================================
 
-document.getElementById("save-key").addEventListener("click", async () => {
-  const val = document.getElementById("api-key").value.trim();
-  if (!val || /^•+$/.test(val)) return;
+function isConfigured() {
+  return Boolean(azureConfig.endpoint && azureConfig.deployment && azureConfig.apiKey);
+}
 
-  apiKey = val;
-  await chrome.storage.local.set({ anthropic_api_key: val });
-  document.getElementById("api-key").value = "•".repeat(24);
+function validateEndpoint(endpoint) {
+  try {
+    return new URL(endpoint).protocol === "https:" ? "" : "Endpoint must start with https://";
+  } catch (_) {
+    return "Endpoint is not a valid URL.";
+  }
+}
+
+document.getElementById("save-key").addEventListener("click", async () => {
+  const endpoint   = document.getElementById("azure-endpoint").value.trim();
+  const deployment = document.getElementById("azure-deployment").value.trim();
+  const keyInput   = document.getElementById("api-key").value.trim();
+  // A masked field means "keep the key that is already saved"
+  const apiKey     = /^•+$/.test(keyInput) ? azureConfig.apiKey : keyInput;
 
   const status = document.getElementById("key-status");
+  const error = (!endpoint || !deployment || !apiKey)
+    ? "Fill in endpoint, deployment and key."
+    : validateEndpoint(endpoint);
+
+  if (error) {
+    status.textContent = error;
+    status.classList.add("status-error");
+    return;
+  }
+
+  azureConfig = { endpoint, deployment, apiKey };
+  await chrome.storage.local.set({
+    azure_endpoint: endpoint,
+    azure_deployment: deployment,
+    azure_api_key: apiKey
+  });
+  document.getElementById("api-key").value = KEY_MASK;
+
+  status.classList.remove("status-error");
   status.textContent = "✓ Saved!";
   setTimeout(() => { status.textContent = ""; }, 2000);
 
@@ -103,7 +147,7 @@ document.getElementById("add-task").addEventListener("click", addTask);
 function updateRunButton() {
   const btn = document.getElementById("run-agent");
   const hasTask = tasks.some(t => t.name.length > 0);
-  btn.disabled = !hasTask || !apiKey;
+  btn.disabled = !hasTask || !isConfigured();
 }
 
 // ============================================================
@@ -128,7 +172,7 @@ document.getElementById("run-agent").addEventListener("click", async () => {
   btn.innerHTML = '<span class="spinner"></span>Analyzing…';
 
   try {
-    const agent = new TaskPrioritizerAgent(apiKey);
+    const agent = new TaskPrioritizerAgent(azureConfig);
     const outcome = await agent.run(validTasks, onStep);
     if (outcome.success) {
       resultSec.classList.remove("hidden");
@@ -206,8 +250,8 @@ function cssClassFor(type) {
 function labelFor(type, step) {
   switch (type) {
     case "start":        return "🚀 Start";
-    case "llm_thinking": return `🧠 Claude — Turn ${(step.iteration ?? 0) + 1}`;
-    case "llm_response": return "💬 Claude Response";
+    case "llm_thinking": return `🧠 LLM — Turn ${(step.iteration ?? 0) + 1}`;
+    case "llm_response": return "💬 Model Response";
     case "tool_call":    return `🔧 Tool Call › ${step.tool}`;
     case "tool_result":  return `✅ Tool Result › ${step.tool}`;
     case "tool_error":   return `❌ Tool Error › ${step.tool}`;

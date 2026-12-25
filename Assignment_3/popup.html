@@ -15,16 +15,26 @@
       <p class="subtitle">Agentic AI · Multi-step reasoning · Tool use</p>
     </header>
 
-    <!-- API Key -->
+    <!-- Azure OpenAI configuration -->
     <div class="card" id="api-section">
       <div class="card-header">
-        <span>🔑 API Configuration</span>
+        <span>🔑 Azure OpenAI Configuration</span>
         <button class="btn-icon" id="toggle-api" aria-label="Toggle API section">▼</button>
       </div>
       <div id="api-content">
-        <input type="password" id="api-key" placeholder="Enter Anthropic API key…" autocomplete="off" />
-        <button id="save-key" class="btn btn-secondary">Save</button>
-        <span id="key-status" class="status-text"></span>
+        <label class="api-field">Endpoint
+          <input type="url" id="azure-endpoint" placeholder="https://your-resource.openai.azure.com" autocomplete="off" />
+        </label>
+        <label class="api-field">Deployment name
+          <input type="text" id="azure-deployment" placeholder="e.g. gpt-4.1" autocomplete="off" />
+        </label>
+        <label class="api-field">API key
+          <input type="password" id="api-key" placeholder="Azure OpenAI API key…" autocomplete="off" />
+        </label>
+        <div class="api-actions">
+          <button id="save-key" class="btn btn-secondary">Save</button>
+          <span id="key-status" class="status-text"></span>
+        </div>
       </div>
     </div>
 

@@ -1,55 +1,65 @@
 // ============================================================
-// TOOL DEFINITIONS — Schemas sent to Claude API
+// TOOL DEFINITIONS — Schemas sent to the Azure OpenAI API
+// (Chat Completions "function" tool format)
 // ============================================================
 
 const TOOL_DEFINITIONS = [
   {
-    name: "get_current_datetime",
-    description: "Get the current date and time. Always call this FIRST to know today's date before calculating deadline gaps. The LLM cannot know the real current date without this tool.",
-    input_schema: {
-      type: "object",
-      properties: {},
-      required: []
+    type: "function",
+    function: {
+      name: "get_current_datetime",
+      description: "Get the current date and time. Always call this FIRST to know today's date before calculating deadline gaps. The LLM cannot know the real current date without this tool.",
+      parameters: {
+        type: "object",
+        properties: {},
+        required: []
+      }
     }
   },
   {
-    name: "calculate_priority_score",
-    description: "Calculate a deterministic priority score (0–100) for a task using a weighted formula based on urgency (deadline proximity), importance, and complexity. Call this for EVERY task — do not guess scores.",
-    input_schema: {
-      type: "object",
-      properties: {
-        task_name: {
-          type: "string",
-          description: "Name of the task being scored"
+    type: "function",
+    function: {
+      name: "calculate_priority_score",
+      description: "Calculate a deterministic priority score (0–100) for a task using a weighted formula based on urgency (deadline proximity), importance, and complexity. Call this for EVERY task — do not guess scores.",
+      parameters: {
+        type: "object",
+        properties: {
+          task_name: {
+            type: "string",
+            description: "Name of the task being scored"
+          },
+          deadline_days: {
+            type: "number",
+            description: "Days remaining until deadline. Negative = overdue. Use 999 for tasks with no deadline."
+          },
+          complexity: {
+            type: "number",
+            description: "Task complexity from 1 (trivial) to 5 (extremely hard)"
+          },
+          importance: {
+            type: "number",
+            description: "Task importance / impact from 1 (low) to 5 (critical)"
+          }
         },
-        deadline_days: {
-          type: "number",
-          description: "Days remaining until deadline. Negative = overdue. Use 999 for tasks with no deadline."
-        },
-        complexity: {
-          type: "number",
-          description: "Task complexity from 1 (trivial) to 5 (extremely hard)"
-        },
-        importance: {
-          type: "number",
-          description: "Task importance / impact from 1 (low) to 5 (critical)"
-        }
-      },
-      required: ["task_name", "deadline_days", "complexity", "importance"]
+        required: ["task_name", "deadline_days", "complexity", "importance"]
+      }
     }
   },
   {
-    name: "research_task_context",
-    description: "Fetch real-world context, typical time estimates, and productivity tips for a specific type of task. Uses Wikipedia API with a built-in productivity database as fallback. Use this for 1–2 of the most complex or ambiguous tasks.",
-    input_schema: {
-      type: "object",
-      properties: {
-        task_description: {
-          type: "string",
-          description: "Brief description of the task type, e.g. 'write technical report', 'code review', 'data analysis'"
-        }
-      },
-      required: ["task_description"]
+    type: "function",
+    function: {
+      name: "research_task_context",
+      description: "Fetch real-world context, typical time estimates, and productivity tips for a specific type of task. Uses Wikipedia API with a built-in productivity database as fallback. Use this for 1–2 of the most complex or ambiguous tasks.",
+      parameters: {
+        type: "object",
+        properties: {
+          task_description: {
+            type: "string",
+            description: "Brief description of the task type, e.g. 'write technical report', 'code review', 'data analysis'"
+          }
+        },
+        required: ["task_description"]
+      }
     }
   }
 ];
